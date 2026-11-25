@@ -883,14 +883,40 @@ body.easy #pages .flow>[data-line]:hover{outline:2px dashed rgba(37,99,235,.45);
         <label class="chk" style="margin-top:8px"><input id="aiFixSel" type="checkbox"><span data-km="តែអត្ថបទដែលបានជ្រើស" data-en="Selection only">Selection only</span></label>
       </div>
       <div data-apanel="tr" hidden>
-        <div class="row">
-          <select id="aiTrMode" class="sel sel-sm">
-            <option value="km2en" data-km="បកប្រែ ខ្មែរ → English" data-en="Translate Khmer → English">Khmer → English</option>
-            <option value="en2km" data-km="បកប្រែ English → ខ្មែរ" data-en="Translate English → Khmer">English → Khmer</option>
+        <div class="field"><label data-km="កិច្ចការ" data-en="Task">Task</label>
+          <select id="aiTrMode" class="sel">
+            <option value="translate" data-km="បកប្រែ" data-en="Translate">Translate</option>
             <option value="solve" data-km="សរសេរដំណោះស្រាយមួយជំហានម្តងៗ" data-en="Write a step-by-step solution">Step-by-step solution</option>
           </select>
         </div>
-        <p class="hint" data-km="ប្រើអត្ថបទដែលបានជ្រើសក្នុងកម្មវិធីសរសេរ។ រូបមន្តនៅដដែល។" data-en="Uses the text selected in the editor. All math is kept intact.">Uses the editor selection.</p>
+        <div id="aiTrLangs" class="row-2" style="margin-top:10px">
+          <div class="field"><label data-km="ពីភាសា" data-en="From">From</label>
+            <select id="aiFrom" class="sel">
+              <option value="auto" data-km="រកដោយស្វ័យប្រវត្តិ" data-en="Detect automatically">Auto</option>
+              <option value="English">English</option>
+              <option value="French">Français (បារាំង)</option>
+              <option value="Vietnamese">Tiếng Việt (វៀតណាម)</option>
+              <option value="Khmer">ខ្មែរ (Khmer)</option>
+              <option value="Chinese">中文 (ចិន)</option>
+              <option value="Thai">ไทย (ថៃ)</option>
+            </select>
+          </div>
+          <div class="field"><label data-km="ទៅភាសា" data-en="To">To</label>
+            <select id="aiTo" class="sel">
+              <option value="Khmer">ខ្មែរ (Khmer)</option>
+              <option value="English">English</option>
+              <option value="French">Français (បារាំង)</option>
+              <option value="Vietnamese">Tiếng Việt (វៀតណាម)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field" style="margin-top:10px"><label data-km="បកប្រែអ្វី" data-en="What to translate">What</label>
+          <select id="aiScope" class="sel">
+            <option value="doc" data-km="ឯកសារទាំងមូល (ចែកជាផ្នែកៗដោយស្វ័យប្រវត្តិ)" data-en="The whole document (split into parts automatically)">Whole document</option>
+            <option value="sel" data-km="តែផ្នែកដែលបានជ្រើស" data-en="Only the selected part">Selection</option>
+          </select>
+        </div>
+        <p id="aiTrHint" class="hint" data-km="រូបមន្ត ក្រាហ្វ និងកូដ នៅដដែល — បកប្រែតែអត្ថបទ។ លទ្ធផលអាចបើកជាឯកសារថ្មី ដើម្បីកុំឱ្យប៉ះពាល់ឯកសារដើម។ ចម្លងអត្ថបទពី Word ឬ PDF មកបិទភ្ជាប់ក្នុងឯកសារមួយជាមុនសិន។" data-en="Formulas, graphs and code are kept — only the text is translated. You can open the result as a new document so the original stays untouched. Copy text from Word or PDF into a document first.">Formulas are kept.</p>
       </div>
       <div data-apanel="key" hidden>
         <div class="field"><label data-km="ប្រភព AI" data-en="AI provider">AI provider</label>
@@ -933,6 +959,7 @@ body.easy #pages .flow>[data-line]:hover{outline:2px dashed rgba(37,99,235,.45);
         <button id="aiCancel" class="btn btn-sm" hidden><i data-lucide="square"></i><span data-km="បញ្ឈប់" data-en="Stop">Stop</span></button>
         <button id="aiCopy" class="btn btn-sm"><i data-lucide="copy"></i><span data-km="ចម្លង" data-en="Copy">Copy</span></button>
         <button id="aiReplace" class="btn btn-sm"><i data-lucide="replace"></i><span data-km="ជំនួសអត្ថបទជ្រើស" data-en="Replace selection">Replace</span></button>
+        <button id="aiNewDoc" class="btn btn-sm" hidden><i data-lucide="file-plus"></i><span data-km="បើកជាឯកសារថ្មី" data-en="Open as new document">New document</span></button>
       </div>
       <button id="aiInsert" class="btn"><i data-lucide="plus"></i><span data-km="បញ្ចូលត្រង់ទស្សន៍ទ្រនិច" data-en="Insert at cursor">Insert</span></button>
       <button id="aiRun" class="btn btn-primary"><i data-lucide="sparkles"></i><span data-km="ដំណើរការ" data-en="Run">Run</span></button>
@@ -5694,7 +5721,7 @@ const App = (() => {
 
   /* ----------------------------- insert helpers ----------------------------- */
   function insertBlock(code, replaceLine) {
-    if (!replaceLine && window.Easy && Easy.hasTarget()) { Easy.insertTeX(code); return; }
+    if (!replaceLine && typeof Easy !== 'undefined' && Easy.hasTarget()) { Easy.insertTeX(code); return; }
     if (replaceLine) {
       const lines = Editor.value.split('\n');
       const first = lines[replaceLine - 1] || '';
@@ -5902,7 +5929,8 @@ const App = (() => {
   return {
     init, renderNow, scheduleRender, insertBlock, Modal, ask, toast, icons, downloadSvg, downloadPng, setView,
     settings: () => S.settings, saveSettings, doc: () => S.doc, result: () => S.result, geo: () => S.geo, markDirty, D,
-    applyZoom, closeMenus
+    applyZoom, closeMenus,
+    newDocument(title, content, meta) { saveDoc(true); openDoc(createDoc(title, content, meta)); }
   };
 })();
 
@@ -6265,11 +6293,82 @@ Write Khmer with correct spelling and Khmer punctuation (។ ៖). Keep every fo
     return full;
   }
   const clean = (t) => t.replace(/^\s*```[a-zA-Z]*\s*\n?/, '').replace(/\n?```\s*$/, '').trim();
+  /* ---------- multi-language translation ---------- */
+  let lastTr = null;
+  const TR_SYSTEM = String.raw`You are a professional translator of school mathematics, physics and chemistry materials (textbooks, worksheets, exam papers) written in LaTeX for "Modern LaTeX Studio Pro".
+Rules:
+- Translate ONLY human-readable text. Output the translated LaTeX only: no explanations, no Markdown fences, nothing before or after.
+- Keep every LaTeX command, environment name, option key, label/ref key, line break and the overall structure exactly as they are.
+- Never change anything inside math: $...$, $$...$$, \[...\], \(...\), equation/align environments, \ce{...}.
+- Inside \begin{graph}, \begin{geometry}, \begin{variation}, \begin{signtable}: keep every line and value; translate only human words in "caption=..." options and inside \text{...}.
+- Inside \examheader{...}: keep the keys (ministry, school, exam, subject, grade, duration, score, session) and translate only the values.
+- Keep numbers, units, variable names and point names (A, B, C, x, y, f) unchanged.
+- Khmer: use standard Cambodian MoEYS textbook terminology (e.g. អនុគមន៍, ដេរីវេ, អាំងតេក្រាល, លីមីត, សមីការ, វិសមីការ, ត្រីកោណ, វ៉ិចទ័រ, កម្លាំង, ល្បឿន, ម៉ូល, ប្រតិកម្ម) and Khmer punctuation (។ ៖).
+- French and Vietnamese: use the standard school terminology of France / Vietnam.
+- If a fragment contains no human text, return it unchanged.`;
+  function chunkTeX(src, max = 2600) {
+    const lines = src.split('\n');
+    const chunks = [];
+    let cur = [], len = 0, depth = 0;
+    lines.forEach((ln) => {
+      cur.push(ln);
+      len += ln.length + 1;
+      depth += (ln.match(/\\begin\{/g) || []).length - (ln.match(/\\end\{/g) || []).length;
+      if (depth < 0) depth = 0;
+      if (len >= max && depth === 0 && !ln.trim()) { chunks.push(cur.join('\n')); cur = []; len = 0; }
+    });
+    if (cur.join('').trim()) chunks.push(cur.join('\n'));
+    return chunks.filter((c) => c.trim());
+  }
+  function getSel() {
+    const s = Editor.selection();
+    if (s.text.trim()) return s;
+    const e = typeof Easy !== 'undefined' && Easy.selectedRange();
+    return e || s;
+  }
+  async function runTranslate(src, scope, sel) {
+    const from = $('#aiFrom').value, to = $('#aiTo').value;
+    if (from === to) { toast(L('ភាសាដើម និងភាសាគោលដៅដូចគ្នា', 'Source and target languages are the same'), 'warn'); return; }
+    const out = $('#aiOut');
+    const chunks = chunkTeX(src);
+    const n = chunks.length;
+    out.value = '';
+    $('#aiNewDoc').hidden = true;
+    let done = '';
+    const fromTxt = from === 'auto' ? 'its original language (detect it; it may be English, French, Vietnamese or another language)' : from;
+    try {
+      for (let k = 0; k < n; k++) {
+        status(L(`កំពុងបកប្រែ… ផ្នែក ${k + 1}/${n}`, `Translating… part ${k + 1}/${n}`), true);
+        const prompt = `Translate the following LaTeX fragment from ${fromTxt} into ${to}. This is part ${k + 1} of ${n} of the same document; translate it completely.\n\n${chunks[k]}`;
+        const part = clean(await call({ prompt, system: TR_SYSTEM, onDelta: (t) => { out.value = done + (done ? '\n\n' : '') + t; out.scrollTop = out.scrollHeight; } }));
+        done += (done ? '\n\n' : '') + part;
+        out.value = done;
+      }
+      lastTr = { text: done, scope, sel, to };
+      status(L(`រួចរាល់ ✓ — ${n} ផ្នែក`, `Done ✓ — ${n} part(s)`), false);
+      $('#aiNewDoc').hidden = false;
+      App.icons();
+      const ws = Renderer.lint(done);
+      if (ws.length) $('#aiStatus').innerHTML += ` · <span style="color:var(--warn)">⚠ ${esc(L(`ពិនិត្យ ${ws.length} កន្លែង (ឧ. ជួរ ${ws[0].line}៖ ${ws[0].msg})`, `${ws.length} thing(s) to check (e.g. line ${ws[0].line}: ${ws[0].msg})`))}</span>`;
+    } catch (e) {
+      status('', false);
+      if (done) { out.value = done; lastTr = { text: done, scope, sel, to, partial: true }; $('#aiNewDoc').hidden = false; }
+      if (e.name === 'AbortError') { $('#aiStatus').textContent = L('បានបញ្ឈប់ — រក្សាផ្នែកដែលបកប្រែរួច', 'Stopped — the parts already translated are kept'); return; }
+      $('#aiStatus').innerHTML = `<span style="color:var(--danger)">⚠ ${esc(e.message)}</span>`;
+    } finally { ctrl = null; }
+  }
+  function syncTrUI() {
+    const solve = $('#aiTrMode').value === 'solve';
+    $('#aiTrLangs').hidden = solve;
+    $('#aiScope').disabled = solve;
+    if (solve) $('#aiScope').value = 'sel';
+  }
   function setTab(t) {
     tab = t;
     $$('#aiTabs .tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.atab === t)));
     $$('[data-apanel]').forEach((p) => { p.hidden = p.dataset.apanel !== t; });
     $('#aiRun').hidden = t === 'key';
+    if (t === 'tr') { $('#aiScope').value = getSel().text.trim() ? 'sel' : 'doc'; syncTrUI(); }
     if (t === 'fix') {
       const sel = Editor.selection();
       const src = $('#aiFixSel').checked && sel.text ? sel.text : Editor.value;
@@ -6313,10 +6412,16 @@ Write Khmer with correct spelling and Khmer punctuation (។ ៖). Keep every fo
       if (!src.trim()) { toast(L('គ្មានអត្ថបទ', 'No text'), 'warn'); return; }
       prompt = 'Proofread and repair this studio LaTeX. Fix unclosed braces and environments, invalid commands and broken math, and obvious Khmer/English typos. Do NOT change the meaning, the structure or correct content. Return the full corrected text only.\n\n' + src;
     } else if (mode === 'tr') {
-      if (!sel.text.trim()) { toast(L('សូមជ្រើសអត្ថបទក្នុងកម្មវិធីសរសេរមុនសិន', 'Select some text in the editor first'), 'warn'); return; }
-      const m = $('#aiTrMode').value;
-      prompt = (m === 'km2en' ? 'Translate the following studio LaTeX from Khmer to English.' : m === 'en2km' ? 'Translate the following studio LaTeX from English to Khmer (natural, textbook-style Khmer).' : 'Write a clear step-by-step solution (in the same language as the problem) for the following exercise, as a \\begin{solution}...\\end{solution} block.') +
-        ' Keep every LaTeX command, environment and formula exactly as is.\n\n' + sel.text;
+      const trSel = getSel();
+      const scope = $('#aiScope').value;
+      if ($('#aiTrMode').value === 'solve') {
+        if (!trSel.text.trim()) { toast(L('សូមជ្រើសលំហាត់មួយជាមុនសិន', 'Select an exercise first'), 'warn'); return; }
+        prompt = 'Write a clear step-by-step solution (in the same language as the problem) for the following exercise, as a \\begin{solution}...\\end{solution} block. Keep every LaTeX command, environment and formula exactly as is.\n\n' + trSel.text;
+      } else {
+        const src = scope === 'sel' ? trSel.text : Editor.value;
+        if (!src.trim()) { toast(scope === 'sel' ? L('សូមជ្រើសអត្ថបទ ឬចុចលើផ្នែកមួយក្នុងទំព័រជាមុនសិន', 'Select some text or click a block on the page first') : L('ឯកសារទទេ', 'The document is empty'), 'warn'); return; }
+        return runTranslate(src, scope, trSel);
+      }
     } else return;
     out.value = '';
     status(L('កំពុងដំណើរការ…', 'Working…'), true);
@@ -6346,7 +6451,31 @@ Write Khmer with correct spelling and Khmer punctuation (។ ៖). Keep every fo
     $('#aiCancel').onclick = () => { if (ctrl) ctrl.abort(); };
     $('#aiCopy').onclick = () => navigator.clipboard.writeText($('#aiOut').value).then(() => toast(L('បានចម្លង', 'Copied'), 'ok'), () => toast(L('ចម្លងមិនបាន', 'Copy failed'), 'err'));
     $('#aiInsert').onclick = () => { const t = $('#aiOut').value.trim(); if (!t) return; App.Modal.close('mAI'); Editor.insertSnippet(t.replace(/@@/g, '@ @'), true); };
-    $('#aiReplace').onclick = () => { const t = $('#aiOut').value.trim(); const s = Editor.selection(); if (!t) return; App.Modal.close('mAI'); Editor.replaceRange(s.start, s.end, t, s.start, s.start + t.length); };
+    $('#aiReplace').onclick = () => {
+      const t = $('#aiOut').value.trim();
+      if (!t) return;
+      if (lastTr && lastTr.scope === 'doc' && t === lastTr.text.trim()) {
+        App.Modal.close('mAI');
+        SmartFormat.showDiff(L('ជំនួសឯកសារទាំងមូលដោយការបកប្រែ', 'Replace the whole document with the translation'), Editor.value, t, () => { Editor.replaceRange(0, Editor.value.length, t, 0); App.renderNow(); toast(L('បានជំនួស — Ctrl+Z ឬ ↶ ដើម្បីត្រឡប់វិញ', 'Replaced — Ctrl+Z or ↶ to undo'), 'ok'); });
+        return;
+      }
+      const s = (lastTr && lastTr.sel && lastTr.sel.text && t === lastTr.text.trim()) ? lastTr.sel : getSel();
+      if (s.start === s.end) { toast(L('គ្មានអត្ថបទជ្រើស — ប្រើ «បញ្ចូល» ឬ «បើកជាឯកសារថ្មី»', 'Nothing selected — use “Insert” or “Open as new document”'), 'warn', 3500); return; }
+      App.Modal.close('mAI');
+      Editor.replaceRange(s.start, s.end, t, s.start, s.start + t.length);
+      App.renderNow();
+    };
+    $('#aiNewDoc').onclick = () => {
+      const t = $('#aiOut').value.trim();
+      if (!t) return;
+      const to = (lastTr && lastTr.to) || $('#aiTo').value;
+      const name = { Khmer: 'ខ្មែរ', English: 'English', French: 'Français', Vietnamese: 'Tiếng Việt' }[to] || to;
+      const cur = App.doc();
+      App.Modal.close('mAI');
+      App.newDocument(`${cur ? cur.title : 'Document'} (${name})`, t, Object.assign({}, cur ? cur.meta : {}, { docLang: to === 'Khmer' ? 'km' : 'en' }));
+      toast(L('បានបើកការបកប្រែជាឯកសារថ្មី — ឯកសារដើមនៅដដែល', 'Opened the translation as a new document — the original is unchanged'), 'ok', 3500);
+    };
+    $('#aiTrMode').addEventListener('change', syncTrUI);
     $('#aiKey').addEventListener('change', (e) => { App.settings().ai.key = e.target.value.trim(); App.saveSettings(); toast(L('បានរក្សាទុក key', 'Key saved'), 'ok'); });
     $('#aiModel').addEventListener('change', (e) => { App.settings().ai.model = e.target.value.trim() || 'gemini-2.5-flash'; App.saveSettings(); });
     $('#aiTemp').addEventListener('input', (e) => { App.settings().ai.temp = +e.target.value; $('#aiTempV').textContent = e.target.value; App.saveSettings(); });
@@ -7057,9 +7186,9 @@ const Easy = (() => {
         const b = e.target.closest('[data-fig]');
         if (!b) return;
         figurePick = b.dataset.fig;
+        keepTarget = true;
         App.Modal.close('mAdd');
         const code = { graph: SNIP.graph, geometry: SNIP.geometry, physics: SNIP.incline, variation: SNIP.variation }[figurePick];
-        keepTarget = true;
         Studio.open(code);
       });
     }
@@ -7390,7 +7519,17 @@ const Easy = (() => {
     const mo = new MutationObserver(() => { if (selLine != null) requestAnimationFrame(place); });
     mo.observe($('#pages'), { childList: true });
   }
-  return { init, setEasy, welcome, tour, openAdd, editLine, insertTeX, hasTarget: () => target != null || document.body.classList.contains('easy'), plainToTeX, textToTeX, _fm: null };
+  function selectedRange() {
+    if (selLine == null || !document.body.classList.contains('easy')) return null;
+    const { rs, idx } = rangeIndex(selLine);
+    if (idx < 0) return null;
+    const v = Editor.value;
+    const [s, e] = rs[idx];
+    const start = s <= 1 ? 0 : lineEnd(v, s - 1) + 1;
+    const end = lineEnd(v, e);
+    return { start, end, text: v.slice(start, end) };
+  }
+  return { init, setEasy, welcome, tour, openAdd, editLine, insertTeX, selectedRange, hasTarget: () => target != null || document.body.classList.contains('easy'), plainToTeX, textToTeX, _fm: null };
 })();
 
 /* ================================ Templates ================================ */
