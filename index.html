@@ -9,8 +9,6 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=JetBrains+Mono:wght@400;600&family=Kantumruy+Pro:wght@300;400;500;600;700&family=Moul&family=Noto+Serif+Khmer:wght@400;600;700&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<script src="https://cdn.tailwindcss.com"></script>
-<script>if (window.tailwind) { tailwind.config = { corePlugins: { preflight: false } }; }</script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js"></script>
 <script defer src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -220,7 +218,7 @@ svg.lucide{width:17px;height:17px;flex:none;stroke-width:2}
 .studio{display:grid;grid-template-columns:minmax(300px,410px) 1fr;gap:16px;min-height:0}
 .studio-side{display:flex;flex-direction:column;gap:12px;min-width:0}
 .studio-side .row-4{grid-template-columns:1fr 1fr}
-.studio-preview{border:1px solid var(--line);border-radius:12px;background:#fff;min-height:340px;display:flex;align-items:center;justify-content:center;padding:14px;overflow:auto;position:relative}
+.studio-preview{border:1px solid var(--line);border-radius:12px;background:#fff;min-height:340px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;overflow:auto;position:relative}
 .studio-preview svg{max-width:100%;height:auto;touch-action:none}
 .studio-preview .drag-pt{cursor:grab}
 .studio-preview .vt-host{width:100%;color:#111}
@@ -1845,7 +1843,7 @@ const Scene = {
         let y = it.at[1];
         if (a.includes('n')) y += fs * 0.82; else if (a.includes('s')) y -= fs * 0.26; else y += fs * 0.34;
         const halo = it.halo === false ? '' : ' paint-order="stroke" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"';
-        return `<text x="${f(it.at[0])}" y="${f(y)}" font-size="${fs}" text-anchor="${ta}" fill="${it.color || '#111827'}"${halo}>${LabelTeX.toTspans(it.s, fs)}</text>`;
+        return `<text x="${f(it.at[0])}" y="${f(y)}" font-size="${fs}" text-anchor="${ta}" fill="${it.color || '#111827'}"${halo}${it.plain ? " font-family=\"'Kantumruy Pro','Noto Serif Khmer',sans-serif\"" : ''}>${it.plain ? esc(it.s) : LabelTeX.toTspans(it.s, fs)}</text>`;
       }
       default: return '';
     }
@@ -1885,6 +1883,7 @@ const Scene = {
     let inClip = false;
     const ANCH = { n: 'north', s: 'south', e: 'east', w: 'west', ne: 'north east', nw: 'north west', se: 'south east', sw: 'south west', c: 'center' };
     for (const it of sc.items) {
+      if (it.err) continue;
       const want = !!(it.clip && sc.clip);
       if (want !== inClip) {
         if (inClip) lines.push('\\end{scope}');
@@ -1921,6 +1920,15 @@ const Scene = {
     return lines.join('\n');
   }
 };
+/* draws a clearly visible red error banner inside a figure that has problems */
+function errorOverlay(sc, warnings) {
+  if (!warnings || !warnings.length) return;
+  const lines = warnings.slice(0, 3).map((w) => '⚠ ' + String(w.msg).slice(0, 90));
+  if (warnings.length > 3) lines.push('… +' + (warnings.length - 3));
+  const h = 8 + lines.length * 15;
+  sc.items.push({ t: 'path', d: [[4, 4], [sc.W - 4, 4], [sc.W - 4, 4 + h], [4, 4 + h]], close: true, fill: 'rgba(254,242,242,0.95)', stroke: '#dc2626', sw: 1, err: true });
+  lines.forEach((t, k) => sc.items.push({ t: 'text', at: [10, 10 + k * 15], s: t, anchor: 'nw', size: 10.5, color: '#b91c1c', halo: false, plain: true, err: true }));
+}
 function arrowHead(sc, from, to, color, size = 9, clip = false) {
   const dx = to[0] - from[0], dy = to[1] - from[1], len = Math.hypot(dx, dy) || 1;
   const ux = dx / len, uy = dy / len, px = -uy, py = ux;
@@ -1946,7 +1954,9 @@ function parseDirectives(body) {
       const kv = /^([A-Za-z][\w-]*)\s*:\s*(.*)$/s.exec(p);
       if (k > 0 && kv && !/^\w+\s*\(/.test(p)) opt[kv[1].toLowerCase()] = kv[2].trim(); else pos.push(p);
     });
-    out.push({ key: m[1].toLowerCase(), pos, opt, raw: m[2], idx });
+    const noMath = m[2].replace(/\$[^$]*\$/g, '');
+    const unb = ((noMath.match(/\(/g) || []).length - (noMath.match(/\)/g) || []).length) || ((noMath.match(/\[/g) || []).length - (noMath.match(/\]/g) || []).length);
+    out.push({ key: m[1].toLowerCase(), pos, opt, raw: m[2], idx, unb });
   });
   return out;
 }
@@ -2204,7 +2214,7 @@ const GraphEngine = (() => {
           case '?': throw new Error(L('បន្ទាត់មិនស្គាល់', 'Unrecognized line') + ` "${d.raw}"`);
           default: throw new Error(L('ពាក្យបញ្ជាមិនស្គាល់', 'Unknown directive'));
         }
-      } catch (e) { warnings.push({ idx: d.idx, msg: `${d.key === '?' ? '' : d.key + ': '}${e.message}` }); }
+      } catch (e) { if (d.unb) { warnings.push({ idx: d.idx, msg: `${d.key}: ` + (d.unb > 0 ? L(`ខ្វះវង់ក្រចកបិទ «)» ឬ «]» ចំនួន ${d.unb}`, `missing ${d.unb} closing bracket(s) “)” or “]”`) : L('មានវង់ក្រចកបិទ «)» លើស', 'too many closing brackets “)”')) + ` — «${String(d.raw).slice(0, 40)}»` }); continue; } warnings.push({ idx: d.idx, msg: `${d.key === '?' ? '' : d.key + ': '}${e.message}${e.pos != null ? ' — ' + L('ត្រង់តួអក្សរទី', 'at character') + ' ' + (e.pos + 1) + ' ' + L('នៃ', 'of') + ' «' + String((d.pos && d.pos[0]) || d.raw || '').slice(0, 40) + '»' : ''}` }); }
     }
 
     let [xmin, xmax] = S.domain;
@@ -2432,6 +2442,7 @@ const GraphEngine = (() => {
         sc.items.push({ t: 'text', at: [lx + 29, yy], s: p.label, anchor: 'w', size: fs, color: '#0f172a', halo: false });
       });
     }
+    errorOverlay(sc, warnings);
     return { scene: sc, caption: opts.caption || null, warnings };
   }
   return { render, analyze, detectAsymptotes, sampleCurve, PALETTE };
@@ -2978,7 +2989,7 @@ const GeometryEngine = (() => {
           case '?': throw new Error(L('បន្ទាត់មិនស្គាល់', 'Unrecognized line') + ` "${d.raw}"`);
           default: throw new Error(L('ពាក្យបញ្ជាមិនស្គាល់', 'Unknown directive'));
         }
-      } catch (e) { warnings.push({ idx: d.idx, msg: `${d.key === '?' ? '' : d.key + ': '}${e.message}` }); }
+      } catch (e) { if (d.unb) { warnings.push({ idx: d.idx, msg: `${d.key}: ` + (d.unb > 0 ? L(`ខ្វះវង់ក្រចកបិទ «)» ឬ «]» ចំនួន ${d.unb}`, `missing ${d.unb} closing bracket(s) “)” or “]”`) : L('មានវង់ក្រចកបិទ «)» លើស', 'too many closing brackets “)”')) + ` — «${String(d.raw).slice(0, 40)}»` }); continue; } warnings.push({ idx: d.idx, msg: `${d.key === '?' ? '' : d.key + ': '}${e.message}${e.pos != null ? ' — ' + L('ត្រង់តួអក្សរទី', 'at character') + ' ' + (e.pos + 1) + ' ' + L('នៃ', 'of') + ' «' + String((d.pos && d.pos[0]) || d.raw || '').slice(0, 40) + '»' : ''}` }); }
     }
 
     /* ---- bounding box ---- */
@@ -3177,6 +3188,7 @@ const GeometryEngine = (() => {
         sc.items.push({ t: 'text', at: [sp[0] + dir[0] * 10, sp[1] + dir[1] * 10], s: m.label || name, anchor: anchorFromDir(dir[0], dir[1]), size: fs, color: '#0f172a' });
       });
     }
+    errorOverlay(sc, warnings);
     return { scene: sc, caption: opts.caption || null, warnings, view: { minx, maxy, unit, W, H }, handles };
   }
 
@@ -4691,7 +4703,49 @@ const Editor = (() => {
     if (!same) { marks = nm; highlight(); }
     caretInfo();
   }
+  /* -------- undo / redo history (grouped by word, pause, or edit type) -------- */
+  const Hist = { undo: [], redo: [], last: 0, type: '', expect: -1, brk: true, prog: false };
+  const snap = () => ({ v: ta.value, s: ta.selectionStart, e: ta.selectionEnd });
+  function histPush() {
+    const cur = snap();
+    const top = Hist.undo[Hist.undo.length - 1];
+    if (!top || top.v !== cur.v) { Hist.undo.push(cur); if (Hist.undo.length > 500) Hist.undo.shift(); }
+    Hist.redo.length = 0;
+  }
+  function histReset() { Hist.undo = []; Hist.redo = []; Hist.brk = true; Hist.expect = -1; }
+  function onBeforeInput(e) {
+    const it = e.inputType || '';
+    if (it === 'historyUndo') { e.preventDefault(); undo(); return; }
+    if (it === 'historyRedo') { e.preventDefault(); redo(); return; }
+    if (Hist.prog) return;
+    const now = Date.now();
+    const type = it.startsWith('delete') ? 'del' : it === 'insertCompositionText' ? 'comp' : /^insertFrom/.test(it) ? 'paste' : 'ins';
+    const fresh = Hist.brk || type === 'paste' || type !== Hist.type || now - Hist.last > 1200 || ta.selectionStart !== Hist.expect || ta.selectionStart !== ta.selectionEnd;
+    if (fresh) histPush();
+    Hist.type = type;
+    Hist.last = now;
+    Hist.brk = (type === 'ins' && /[\s.,;:!?។៖]/.test(e.data || '')) || it === 'insertLineBreak' || it === 'insertParagraph' || type === 'paste';
+  }
+  function restore(st) {
+    ta.value = st.v;
+    ta.setSelectionRange(st.s, st.e);
+    Hist.expect = -1;
+    Hist.brk = true;
+    ta.scrollTop = 0;
+    marks = computeMarks();
+    highlight();
+    caretInfo();
+    onChange();
+    if (Find.active) Find.compute();
+    const top = lineTop(curLine);
+    if (top < scroll.scrollTop || top > scroll.scrollTop + scroll.clientHeight - 40) scrollToLine(curLine);
+  }
+  function undo() { if (!Hist.undo.length) return; Hist.redo.push(snap()); restore(Hist.undo.pop()); }
+  function redo() { if (!Hist.redo.length) return; Hist.undo.push(snap()); restore(Hist.redo.pop()); }
   function replaceRange(start, end, text, selStart, selEnd) {
+    histPush();
+    Hist.brk = true;
+    Hist.prog = true;
     ta.focus({ preventScroll: true });
     ta.setSelectionRange(start, end);
     let ok = false;
@@ -4702,7 +4756,9 @@ const Editor = (() => {
       ta.setRangeText(text, start, end, 'end');
       ta.dispatchEvent(new Event('input', { bubbles: true }));
     }
+    Hist.prog = false;
     if (selStart != null) ta.setSelectionRange(selStart, selEnd == null ? selStart : selEnd);
+    Hist.expect = -1;
     caretInfo();
   }
   function insertSnippet(snip, block) {
@@ -4958,15 +5014,32 @@ const Editor = (() => {
     document.head.appendChild(st);
     onChange = opts.onChange || onChange;
     onCaret = opts.onCaret || onCaret;
-    ta.addEventListener('input', () => { ta.scrollTop = 0; marks = computeMarks(); highlight(); caretInfo(); onChange(); acCheck(); if (Find.active) Find.compute(); });
-    ta.addEventListener('keydown', onKey);
+    ta.addEventListener('beforeinput', onBeforeInput);
+    ta.addEventListener('input', () => { Hist.expect = ta.selectionStart; ta.scrollTop = 0; marks = computeMarks(); highlight(); caretInfo(); onChange(); acCheck(); if (Find.active) Find.compute(); });
+    ta.addEventListener('keydown', (e) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.altKey && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+      if (mod && !e.altKey && (e.key === 'y' || e.key === 'Y')) { e.preventDefault(); redo(); return; }
+      onKey(e);
+    });
     ta.addEventListener('blur', () => setTimeout(acClose, 150));
     ta.addEventListener('scroll', () => { ta.scrollTop = 0; ta.scrollLeft = 0; });
     ta.addEventListener('click', () => { acClose(); onSel(); });
     document.addEventListener('selectionchange', () => { if (document.activeElement === ta) requestAnimationFrame(onSel); });
     acPop.addEventListener('mousedown', (e) => { const it = e.target.closest('.ac-item'); if (it) { e.preventDefault(); acAccept(+it.dataset.k); } });
     new ResizeObserver(() => scheduleGutter()).observe(area);
-    $('#findInput').addEventListener('input', () => { Find.idx = -1; Find.compute(); });
+    $('#findInput').addEventListener('input', () => {
+      Find.idx = -1;
+      Find.compute();
+      if (Find.matches.length) {
+        const pos = ta.selectionStart;
+        const k = Find.matches.findIndex(([a]) => a >= pos);
+        Find.idx = k < 0 ? 0 : k;
+        Find.count();
+        Find.paint();
+        scrollToPos(Find.matches[Find.idx][0]);
+      }
+    });
     $('#findInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); Find.go(e.shiftKey ? -1 : 1); } if (e.key === 'Escape') closeFind(); });
     $('#replInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); Find.replaceOne(); } if (e.key === 'Escape') closeFind(); });
     ['findCase', 'findRegex'].forEach((id) => $('#' + id).addEventListener('change', () => Find.compute()));
@@ -4988,9 +5061,10 @@ const Editor = (() => {
     get value() { return ta.value; },
     setValue(v, keepUndo) {
       if (keepUndo && ta.value) { replaceRange(0, ta.value.length, v, 0); }
-      else { ta.value = v; marks = new Set(); highlight(); caretInfo(); }
+      else { ta.value = v; histReset(); marks = new Set(); highlight(); caretInfo(); }
       scroll.scrollTop = 0;
     },
+    refreshCaret() { caretInfo(); },
     setErrors(list) {
       errLines = new Map();
       list.forEach((w) => { if (!errLines.has(w.line)) errLines.set(w.line, w.msg); });
@@ -5000,8 +5074,8 @@ const Editor = (() => {
     focus() { ta.focus(); },
     get el() { return ta; },
     get scroller() { return scroll; },
-    undo() { ta.focus(); document.execCommand('undo'); },
-    redo() { ta.focus(); document.execCommand('redo'); }
+    undo() { undo(); ta.focus({ preventScroll: true }); },
+    redo() { redo(); ta.focus({ preventScroll: true }); }
   };
 })();
 
@@ -5072,8 +5146,10 @@ const App = (() => {
     const s = Store.get('settings', {});
     S.settings = Object.assign({}, DEFAULT_SETTINGS, s);
     S.settings.ai = Object.assign({}, DEFAULT_SETTINGS.ai, s.ai || {});
-    if (!S.settings.uiTheme) S.settings.uiTheme = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    if (!S.settings.themeChosen) S.settings.uiTheme = null;
   }
+  const systemDark = () => !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  const effectiveTheme = () => S.settings.uiTheme || (systemDark() ? 'dark' : 'light');
   const saveSettings = () => Store.set('settings', S.settings);
 
   /* ----------------------------- i18n & theme ----------------------------- */
@@ -5088,12 +5164,15 @@ const App = (() => {
     buildRibbon();
     buildShortcuts();
     updateSavedLabel();
+    if (Editor.refreshCaret) Editor.refreshCaret();
+    $('#themeBtn').title = L('ពន្លឺ / ងងឹត (ចុចស្តាំ៖ តាមប្រព័ន្ធ)', 'Light / dark (right-click: follow system)');
   }
   function setIcon(btn, name) { btn.innerHTML = `<i data-lucide="${name}"></i>`; icons(); }
   function icons() { if (window.lucide && lucide.createIcons) { try { lucide.createIcons(); } catch (e) { /* ignore */ } } }
   function applyTheme() {
-    document.documentElement.dataset.theme = S.settings.uiTheme;
-    setIcon($('#themeBtn'), S.settings.uiTheme === 'dark' ? 'sun' : 'moon');
+    const t = effectiveTheme();
+    document.documentElement.dataset.theme = t;
+    setIcon($('#themeBtn'), t === 'dark' ? 'sun' : 'moon');
   }
 
   /* ----------------------------- documents ----------------------------- */
@@ -5754,7 +5833,9 @@ const App = (() => {
     window.addEventListener('resize', debounce(() => { if (S.settings.zoom == null) applyZoom(); }, 150));
     $('#fitWidth').onclick = () => fitZoom(false);
     $('#fitPage').onclick = () => fitZoom(true);
-    $('#themeBtn').onclick = () => { S.settings.uiTheme = S.settings.uiTheme === 'dark' ? 'light' : 'dark'; saveSettings(); applyTheme(); };
+    $('#themeBtn').onclick = () => { S.settings.uiTheme = effectiveTheme() === 'dark' ? 'light' : 'dark'; S.settings.themeChosen = true; saveSettings(); applyTheme(); };
+    $('#themeBtn').addEventListener('contextmenu', (e) => { e.preventDefault(); S.settings.uiTheme = null; S.settings.themeChosen = false; saveSettings(); applyTheme(); toast(L('ពណ៌តាមការកំណត់របស់ប្រព័ន្ធ', 'Theme now follows your system setting'), 'ok'); });
+    if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!S.settings.uiTheme) applyTheme(); });
     $('#langBtn').onclick = () => { S.settings.uiLang = APP.lang === 'en' ? 'km' : 'en'; saveSettings(); applyI18n(); buildTemplates(); Renderer.clearCaches(); renderNow(); };
     $('#modeTeacher').onclick = () => setStudent(false);
     $('#modeStudent').onclick = () => setStudent(true);
@@ -6030,7 +6111,7 @@ const Studio = (() => {
       if (type === 'geometry') { lastView = res.view; attachHandles(host.querySelector('svg'), res.handles || []); } else lastView = null;
     } catch (e) { host.innerHTML = `<p class="hint" style="color:var(--danger)">⚠ ${esc(e.message)}</p>`; }
   }
-  function warnHTML(ws) { return ws && ws.length ? `<div class="hint" style="color:var(--danger);position:absolute;left:10px;bottom:6px;right:10px">${ws.slice(0, 3).map((w) => '⚠ ' + esc(w.msg)).join('<br>')}</div>` : ''; }
+  function warnHTML(ws) { return ws && ws.length ? `<div class="note-box" style="border-left-color:var(--danger);background:var(--danger-soft);color:var(--danger);width:100%;margin-top:10px">${ws.slice(0, 4).map((w) => '⚠ ' + esc(w.msg)).join('<br>')}</div>` : ''; }
   function attachHandles(svg, handles) {
     if (!svg) return;
     handles.forEach((h) => {
